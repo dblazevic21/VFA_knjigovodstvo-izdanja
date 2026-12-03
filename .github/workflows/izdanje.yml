@@ -217,7 +217,18 @@ jobs:
             naprijed
             osascript -e "tell application \"System Events\" to $s" || echo "tipka nije poslana: $*"
           }
+          zadnje=$(date +%s); zastoj=0
           while kill -0 $pid 2>/dev/null; do
+            # Nista novo 25 s: aplikacija je zapela - snimi cijeli ekran i
+            # stog niti (sample), da se vidi sto je blokira.
+            if [ $zastoj -lt 2 ] && [ $(( $(date +%s) - zadnje )) -gt 25 ]; then
+              zastoj=$((zastoj + 1)); echo "ZASTOJ $zastoj nakon: $zadnja"
+              screencapture -x "$M/zastoj-$zastoj.png"
+              sample $pid 3 -file "$M/zastoj-$zastoj-sample.txt" > /dev/null 2>&1 || true
+              grep -A40 "Thread_.*main-thread\|com.apple.main-thread" "$M/zastoj-$zastoj-sample.txt" | head -60
+              zadnje=$(date +%s)
+            fi
+            if [ -f $M/zahtjev.txt ] || [ -f $M/radnja.txt ]; then zadnje=$(date +%s); fi
             if [ -f $M/zahtjev.txt ]; then
               ime=$(cat $M/zahtjev.txt)
               broj=$("$RUNNER_TEMP/prozor" $pid 2>/dev/null)
@@ -225,7 +236,7 @@ jobs:
               mv $M/tmp.png "$M/$ime.png"; rm -f $M/zahtjev.txt
             fi
             if [ -f $M/radnja.txt ]; then
-              r=$(cat $M/radnja.txt); echo "radnja: $r"
+              r=$(cat $M/radnja.txt); echo "radnja: $r"; zadnja="$r"
               set -- $r; vrsta=$1; shift
               case "$vrsta" in
                 tipka) tipka "$@";;
