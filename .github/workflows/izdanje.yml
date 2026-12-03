@@ -179,6 +179,78 @@ jobs:
           done
           python3 -c "import json; j=json.load(open('rezultat/snimke.json')); [print(('OK ' if t['ok'] else 'POGLEDAJ'), t['ime'], '-', t['detalji']) for t in j.get('testovi', [])]"
 
+      - name: Prave tipke, desni klik i slika uplatnice (Mac)
+        if: runner.os == 'macOS'
+        timeout-minutes: 15
+        run: |
+          for i in $(seq 1 30); do pgrep -x VfaKnjigovodstvo > /dev/null || break; sleep 1; done
+          rm -rf "$RUNNER_TEMP/podaci5" && cp -R tests/Primjer "$RUNNER_TEMP/podaci5"
+          mkdir -p rezultat/precaci
+          brew install --quiet cliclick > /dev/null 2>&1 || true
+          if [ ! -x "$RUNNER_TEMP/prozor" ]; then
+          cat > "$RUNNER_TEMP/prozor.swift" <<'SWIFT'
+          import CoreGraphics
+          let pid = Int32(CommandLine.arguments[1])!
+          let popis = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+          for w in popis where (w[kCGWindowOwnerPID as String] as? Int32) == pid && (w[kCGWindowLayer as String] as? Int) == 0 {
+              print(w[kCGWindowNumber as String] as! Int); break
+          }
+          SWIFT
+          swiftc -O -o "$RUNNER_TEMP/prozor" "$RUNNER_TEMP/prozor.swift" || true
+          fi
+          export VFA_PODACI="$RUNNER_TEMP/podaci5" VFA_PROZOR=1470x850 VFA_SNIMKE="$(pwd)/rezultat/precaci"
+          "${{ steps.put.outputs.exe }}" --samoprovjera rezultat/precaci.json tests/Sucelje/precaci.js &
+          pid=$!
+          M="rezultat/precaci"
+          proces="first process whose unix id is $pid"
+          naprijed() { osascript -e "tell application \"System Events\" to set frontmost of ($proces) to true" > /dev/null 2>&1 || true; }
+          tipka() {
+            if [ $# -eq 2 ]; then mod="$1"; k="$2"; else mod=""; k="$1"; fi
+            case "$mod" in
+              cmd) u=" using {command down}";; shift) u=" using {shift down}";;
+              ctrlcmd) u=" using {control down, command down}";; *) u="";;
+            esac
+            case "$k" in
+              tab) s="key code 48$u";; esc) s="key code 53$u";; f1) s="key code 122$u";;
+              left) s="key code 123$u";; *) s="keystroke \"$k\"$u";;
+            esac
+            naprijed
+            osascript -e "tell application \"System Events\" to $s" || echo "tipka nije poslana: $*"
+          }
+          while kill -0 $pid 2>/dev/null; do
+            if [ -f $M/zahtjev.txt ]; then
+              ime=$(cat $M/zahtjev.txt)
+              broj=$("$RUNNER_TEMP/prozor" $pid 2>/dev/null)
+              if [ -n "$broj" ]; then screencapture -x -o -l "$broj" $M/tmp.png; else screencapture -x $M/tmp.png; fi
+              mv $M/tmp.png "$M/$ime.png"; rm -f $M/zahtjev.txt
+            fi
+            if [ -f $M/radnja.txt ]; then
+              r=$(cat $M/radnja.txt); echo "radnja: $r"
+              set -- $r; vrsta=$1; shift
+              case "$vrsta" in
+                tipka) tipka "$@";;
+                desni)
+                  okvir=$(osascript -e "tell application \"System Events\" to tell ($proces) to get {position, size} of window 1" | tr -d ' ')
+                  IFS=, read wx wy ww wh <<< "$okvir"
+                  sx=$((wx + $1)); sy=$((wy + wh - $3 + $2))
+                  naprijed; cliclick "rc:$sx,$sy" || echo "desni klik nije uspio";;
+                dijalog)
+                  for i in $(seq 1 60); do sleep 0.5
+                    n=$(osascript -e "tell application \"System Events\" to count windows of ($proces)" 2>/dev/null || echo 0)
+                    if [ "${n:-0}" -gt 1 ]; then
+                      sleep 2; screencapture -x "$M/$1.png"
+                      osascript -e 'tell application "System Events" to keystroke "a" using command down' -e "tell application \"System Events\" to keystroke \"$2\"" -e 'delay 0.5' -e 'tell application "System Events" to key code 36' || true
+                      sleep 2; break
+                    fi
+                  done;;
+              esac
+              rm -f $M/radnja.txt
+            fi
+            sleep 0.2
+          done
+          if [ ! -f rezultat/precaci.json ]; then echo "APLIKACIJA SE SRUSILA ILI JE PONOVO UCITALA STRANICU"; tail -40 "$HOME/Library/Application Support/VFA Knjigovodstvo/zapis.txt" 2>/dev/null; exit 1; fi
+          python3 -c "import json; j=json.load(open('rezultat/precaci.json')); [print(('OK ' if t['ok'] else 'PAO'), t['ime'], '-', t['detalji']) for t in j.get('testovi', [])]; print(j.get('greska', '')); exit(0 if j['uspjeh'] else 1)"
+
       - name: Dijalog za spremanje ne smrzava aplikaciju (Mac)
         if: runner.os == 'macOS'
         run: |
