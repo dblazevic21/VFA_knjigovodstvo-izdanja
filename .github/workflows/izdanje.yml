@@ -2,8 +2,8 @@
 #
 # Kod je u privatnom repozitoriju dblazevic21/VFA_knjigovodstvo; ovaj
 # workflow ga preuzme (tajna IZVOR_TOKEN, samo za citanje), slozi pakete i
-# testira ih na pravim strojevima: Windows, Mac (Apple Silicon, Intel,
-# macOS 14) i Linux. Ovdje se objavljuju samo gotovi paketi i zapisi
+# testira ih na pravim strojevima: Windows, Mac (Apple Silicon na macOS 26 i
+# 15, Intel) i Linux. Ovdje se objavljuju samo gotovi paketi i zapisi
 # testova - izvorni kod se nikad ne ispisuje ni ne prilaze.
 #
 # Pokretanje: Actions -> Izdanje -> Run workflow. "objavi" = nakon sto svi
@@ -43,8 +43,8 @@ jobs:
             os: macos-15-intel
             rid: osx-x64
             paket: true
-          - ime: mac-14-sonoma
-            os: macos-14
+          - ime: mac-15
+            os: macos-15
             rid: osx-arm64
             paket: false
           - ime: linux
@@ -132,7 +132,7 @@ jobs:
           python3 -c "import json; j=json.load(open('rezultat/funkcije.json')); [print(('OK ' if t['ok'] else 'PAO'), t['ime'], '-', t['detalji']) for t in j.get('testovi', [])]; print(j.get('greska', '')); exit(0 if j['uspjeh'] else 1)"
 
       - name: Snimke zaslona svih stranica (Mac, prozor kao MacBook Air M2)
-        if: matrix.ime == 'mac-14-sonoma'
+        if: matrix.ime == 'mac-15'
         timeout-minutes: 10
         run: |
           for i in $(seq 1 30); do pgrep -x VfaKnjigovodstvo > /dev/null || break; sleep 1; done
