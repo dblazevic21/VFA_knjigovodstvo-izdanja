@@ -138,14 +138,40 @@ jobs:
           for i in $(seq 1 30); do pgrep -x VfaKnjigovodstvo > /dev/null || break; sleep 1; done
           rm -rf "$RUNNER_TEMP/podaci3" && cp -R tests/Primjer "$RUNNER_TEMP/podaci3"
           mkdir -p rezultat/snimke
+          # Hrvatska regija (datumi, brojevi) kao na voditeljevom Macu.
+          defaults write -g AppleLocale hr_HR
+          defaults write -g AppleLanguages -array hr en
+          # Veci ekran ako ga stroj podrzava (inace ostaje 1024x768).
+          brew install --quiet jakehilborn/jakehilborn/displayplacer > /dev/null 2>&1 || true
+          if command -v displayplacer > /dev/null; then
+            id=$(displayplacer list | awk '/Persistent screen id:/ {print $4; exit}')
+            for r in 1920x1080 1680x1050 1600x900 1440x900; do
+              displayplacer "id:$id res:$r scaling:off" > /dev/null 2>&1 && { echo "ekran $r"; break; }
+            done
+          fi
+          system_profiler SPDisplaysDataType | grep -i resolution || true
+          # Snima se samo prozor aplikacije (po broju prozora), pa sistemski
+          # prozori stroja (npr. "Allow hosted-compute...") ne prekrivaju snimku.
+          cat > "$RUNNER_TEMP/prozor.swift" <<'SWIFT'
+          import CoreGraphics
+          let pid = Int32(CommandLine.arguments[1])!
+          let popis = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+          for w in popis where (w[kCGWindowOwnerPID as String] as? Int32) == pid && (w[kCGWindowLayer as String] as? Int) == 0 {
+              print(w[kCGWindowNumber as String] as! Int); break
+          }
+          SWIFT
+          swiftc -O -o "$RUNNER_TEMP/prozor" "$RUNNER_TEMP/prozor.swift" || true
           export VFA_PODACI="$RUNNER_TEMP/podaci3" VFA_PROZOR=1470x850 VFA_SNIMKE="$(pwd)/rezultat/snimke"
           "${{ steps.put.outputs.exe }}" --samoprovjera rezultat/snimke.json tests/Sucelje/snimke.js &
           pid=$!
           while kill -0 $pid 2>/dev/null; do
             if [ -f rezultat/snimke/zahtjev.txt ]; then
               ime=$(cat rezultat/snimke/zahtjev.txt)
+              broj=$("$RUNNER_TEMP/prozor" $pid 2>/dev/null)
               okvir=$(osascript -e "tell application \"System Events\" to tell (first process whose unix id is $pid) to get {position, size} of window 1" 2>/dev/null | tr -d ' ')
-              if [ -n "$okvir" ]; then screencapture -x -R "$okvir" rezultat/snimke/tmp.png; else screencapture -x rezultat/snimke/tmp.png; fi
+              if [ -n "$broj" ]; then screencapture -x -o -l "$broj" rezultat/snimke/tmp.png
+              elif [ -n "$okvir" ]; then screencapture -x -R "$okvir" rezultat/snimke/tmp.png
+              else screencapture -x rezultat/snimke/tmp.png; fi
               mv rezultat/snimke/tmp.png "rezultat/snimke/$ime.png"
               rm -f rezultat/snimke/zahtjev.txt
             fi
