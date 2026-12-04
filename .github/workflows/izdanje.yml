@@ -271,7 +271,8 @@ jobs:
             fi
             sleep 0.2
           done
-          if [ ! -f rezultat/precaci.json ]; then echo "APLIKACIJA SE SRUSILA ILI JE PONOVO UCITALA STRANICU"; tail -40 "$HOME/Library/Application Support/VFA Knjigovodstvo/zapis.txt" 2>/dev/null; exit 1; fi
+          find "$HOME/Library/Application Support/VFA Knjigovodstvo" -name "*.log" -exec sh -c 'echo "== $1"; tail -30 "$1"' _ {} \; 2>/dev/null || true
+          if [ ! -f rezultat/precaci.json ]; then echo "APLIKACIJA SE SRUSILA ILI JE ZAPELA"; exit 1; fi
           python3 -c "import json; j=json.load(open('rezultat/precaci.json')); [print(('OK ' if t['ok'] else 'PAO'), t['ime'], '-', t['detalji']) for t in j.get('testovi', [])]; print(j.get('greska', '')); exit(0 if j['uspjeh'] else 1)"
 
       - name: Dijalog za spremanje ne smrzava aplikaciju (Mac)
