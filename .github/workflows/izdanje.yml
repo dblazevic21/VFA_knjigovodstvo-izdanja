@@ -169,8 +169,9 @@ jobs:
               ime=$(cat rezultat/snimke/zahtjev.txt)
               broj=$("$RUNNER_TEMP/prozor" $pid 2>/dev/null)
               okvir=$(osascript -e "tell application \"System Events\" to tell (first process whose unix id is $pid) to get {position, size} of window 1" 2>/dev/null | tr -d ' ')
-              if [ -n "$broj" ]; then screencapture -x -o -l "$broj" rezultat/snimke/tmp.png
-              elif [ -n "$okvir" ]; then screencapture -x -R "$okvir" rezultat/snimke/tmp.png
+              # Pravokutnik prozora: snimka po broju prozora (-l) je na macOS 26 prazna.
+              if [ -n "$okvir" ]; then screencapture -x -R "$okvir" rezultat/snimke/tmp.png
+              elif [ -n "$broj" ]; then screencapture -x -o -l "$broj" rezultat/snimke/tmp.png
               else screencapture -x rezultat/snimke/tmp.png; fi
               mv rezultat/snimke/tmp.png "rezultat/snimke/$ime.png"
               rm -f rezultat/snimke/zahtjev.txt
@@ -242,8 +243,8 @@ jobs:
             if [ -f $M/zahtjev.txt ] || [ -f $M/radnja.txt ]; then zadnje=$(date +%s); fi
             if [ -f $M/zahtjev.txt ]; then
               ime=$(cat $M/zahtjev.txt)
-              broj=$("$RUNNER_TEMP/prozor" $pid 2>/dev/null)
-              if [ -n "$broj" ]; then screencapture -x -o -l "$broj" $M/tmp.png; else screencapture -x $M/tmp.png; fi
+              okvir=$(osascript -e "tell application \"System Events\" to tell ($proces) to get {position, size} of window 1" 2>/dev/null | tr -d ' ')
+              if [ -n "$okvir" ]; then screencapture -x -R "$okvir" $M/tmp.png; else screencapture -x $M/tmp.png; fi
               mv $M/tmp.png "$M/$ime.png"; rm -f $M/zahtjev.txt
             fi
             if [ -f $M/radnja.txt ]; then
